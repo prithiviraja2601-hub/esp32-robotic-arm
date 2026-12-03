@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ESP32 5-DOF Robotic Arm Controller</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">5J</div>
+          <div>
+            <h1>5-DOF Robotic Arm Controller</h1>
+            <p class="subtitle">ESP32 Wi-Fi Telemetry &amp; Real-Time 3D Kinematics</p>
+          </div>
+        </div>
+
+        <form id="connection-form" class="connection-bar" novalidate>
+          <div class="status-pill" id="connection-status-pill" data-state="disconnected">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="connection-status-text">Demo Mode (Disconnected)</span>
+          </div>
+
+          <div class="address-group">
+            <label class="sr-only" for="esp32-address">ESP32 IP or Hostname</label>
+            <input
+              id="esp32-address"
+              type="text"
+              placeholder="192.168.1.100 or robotarm.local"
+              value="192.168.1.100"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <label class="sr-only" for="protocol-select">Protocol</label>
+            <select id="protocol-select" aria-label="Communication protocol">
+              <option value="ws">WebSocket (:81)</option>
+              <option value="http">HTTP REST (:80)</option>
+            </select>
+          </div>
+
+          <div class="conn-actions">
+            <button type="submit" id="connect-btn" class="btn btn-primary">Connect</button>
+            <button type="button" id="disconnect-btn" class="btn btn-secondary" disabled>
+              Disconnect
+            </button>
+          </div>
+        </form>
+
+        <div class="header-safety">
+          <button
+            type="button"
+            id="estop-btn"
+            class="btn btn-estop"
+            aria-pressed="false"
+            title="Immediately halt arm motion"
+          >
+            <span class="estop-dot" aria-hidden="true"></span>
+            <span id="estop-btn-label">STOP</span>
+          </button>
+          <button type="button" id="open-guide-btn" class="btn btn-ghost">
+            API &amp; Wiring
+          </button>
+        </div>
+      </header>
+
+      <div id="estop-banner" class="estop-banner hidden" role="alert">
+        <div>
+          <strong>EMERGENCY STOP ACTIVE</strong> — Slider output and arm motion are locked.
+          Verify workspace clearance before resuming.
+        </div>
+        <button type="button" id="resume-btn" class="btn btn-warning">Resume Control</button>
+      </div>
+
+      <main class="workspace">
+        <!-- 3D Visualization Column -->
+        <section class="viewport-card" aria-label="3D Robotic Arm Visualization">
+          <div class="viewport-header">
+            <div class="viewport-badges">
+              <span id="mode-badge" class="mode-badge mode-demo">DEMO MODE</span>
+              <span id="fk-readout" class="fk-readout" title="Simulated End-Effector Position">
+                Tip: X 0.0 · Y 41.9 · Z 0.0 cm
+              </span>
+            </div>
+            <div class="camera-presets" role="group" aria-label="Camera angle presets">
+              <button type="button" class="btn-chip active" data-cam="iso">Iso</button>
+              <button type="button" class="btn-chip" data-cam="front">Front</button>
+              <button type="button" class="btn-chip" data-cam="side">Side</button>
+              <button type="button" class="btn-chip" data-cam="top">Top</button>
+            </div>
+          </div>
+
+          <div id="arm-canvas-container" class="canvas-stage"></div>
+
+          <div class="viewport-footer">
+            <span class="hint">Drag to orbit · Scroll / pinch to zoom · Color rings match joints</span>
+            <div id="hud-angle-strip" class="hud-angle-strip"></div>
+          </div>
+        </section>
+
+        <!-- Controls & Telemetry Column -->
+        <aside class="control-column">
+          <section class="panel" aria-label="Joint Position Controls">
+            <div class="panel-header">
+              <div>
+                <h2>Joint Controls</h2>
+                <p class="panel-sub">Real-time 5-axis target angles</p>
+              </div>
+              <div class="preset-group" role="group" aria-label="Preset poses">
+                <button type="button" class="btn-chip" data-pose="home">Home</button>
+                <button type="button" class="btn-chip" data-pose="reach">Pick Ready</button>
+                <button type="button" class="btn-chip" data-pose="inspect">Inspect</button>
+                <button type="button" class="btn-chip" data-pose="park">Park</button>
+              </div>
+            </div>
+
+            <div id="sliders-container" class="sliders-list"></div>
+          </section>
+
+          <!-- Configurable Safe Movement Limits -->
+          <section class="panel" aria-label="Safe Movement Limits">
+            <details id="limits-details">
+              <summary class="panel-summary">
+                <div>
+                  <h2>Safe Movement Limits</h2>
+                  <p class="panel-sub">Configure per-joint min/max bounds (0°–180°)</p>
+                </div>
+                <span class="summary-chevron" aria-hidden="true">Configure</span>
+              </summary>
+
+              <div class="limits-body">
+                <p class="limits-note">
+                  Default bounds avoid mechanical hard stops and self-collisions. Adjust gradually
+                  while watching servo current and linkage clearance.
+                </p>
+                <div id="limits-grid" class="limits-grid"></div>
+                <div id="limits-error" class="inline-error hidden" role="alert"></div>
+                <div class="limits-actions">
+                  <button type="button" id="apply-limits-btn" class="btn btn-primary">
+                    Apply Safe Limits
+                  </button>
+                  <button type="button" id="reset-limits-btn" class="btn btn-secondary">
+                    Reset Defaults
+                  </button>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <!-- Command Status & Feedback Log -->
+          <section class="panel" aria-label="Command Feedback">
+            <div class="panel-header">
+              <div>
+                <h2>Command Feedback</h2>
+                <p id="last-feedback-line" class="panel-sub feedback-latest">
+                  Ready in Demo Mode. Move sliders to preview 3D kinematics.
+                </p>
+              </div>
+              <button type="button" id="clear-log-btn" class="btn-chip">Clear</button>
+            </div>
+            <ul id="feedback-log" class="feedback-log" aria-live="polite"></ul>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <!-- Hardware Power, Calibration & API Reference Modal -->
+    <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="guide-title">ESP32 Power, Safe Limits &amp; Wi-Fi API Guide</h2>
+          <button type="button" id="close-guide-btn" class="btn btn-ghost" aria-label="Close guide">
+            Close
+          </button>
+        </div>
+        <div class="modal-content">
+          <div class="callout callout-danger">
+            <strong>Power Warning — External Servo Power Supply &amp; Shared Ground Required</strong>
+            <p>
+              Do <strong>NOT</strong> power the five servos from the ESP32 <code>5V/VIN</code> or
+              <code>3.3V</code> pins. Five loaded servos (e.g., MG996R / DS3218 / SG90) can draw
+              <strong>3 A – 10 A+ peak</strong>, which will brown out the ESP32 Wi-Fi radio or
+              damage the board.
+            </p>
+            <ul>
+              <li>
+                Use a dedicated external <strong>5 V – 6 V DC supply (5 A–10 A recommended)</strong>
+                for the servo <code>V+</code> rail.
+              </li>
+              <li>
+                Connect a <strong>shared common ground (GND)</strong> wire between the external
+                power supply negative terminal, all servo GND wires, and an ESP32 <code>GND</code>
+                pin so PWM signals have a common reference.
+              </li>
+              <li>
+                Add a <strong>1000 µF electrolytic capacitor</strong> across the servo power rail
+                near the servos to absorb current spikes.
+              </li>
+            </ul>
+          </div>
+
+          <h3>Default Safe Angle Limits &amp; Calibration</h3>
+          <p>
+            Physical arms vary in servo horn orientation and mechanical stops. Default bounds keep
+            every joint safely inside 0°–180°:
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Joint</th>
+                  <th>ESP32 GPIO</th>
+                  <th>Default Safe Range</th>
+                  <th>Neutral</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Base (J1)</td><td>GPIO 18</td><td>15° – 165°</td><td>90°</td></tr>
+                <tr><td>Shoulder (J2)</td><td>GPIO 19</td><td>30° – 150°</td><td>90°</td></tr>
+                <tr><td>Elbow (J3)</td><td>GPIO 25</td><td>25° – 155°</td><td>90°</td></tr>
+                <tr><td>Wrist (J4)</td><td>GPIO 26</td><td>20° – 160°</td><td>90°</td></tr>
+                <tr><td>Gripper (J5)</td><td>GPIO 27</td><td>20° – 95°</td><td>45°</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small-muted">
+            To calibrate: detach servo horns, command <code>Home (90°)</code>, attach horns aligned
+            with neutral mechanical geometry, then expand or tighten limits in 5° steps using the
+            <em>Safe Movement Limits</em> panel while checking for binding or buzzing.
+          </p>
+
+          <h3>Wi-Fi API Message Format</h3>
+          <p>
+            The ESP32 firmware exposes a WebSocket server on port <code>81</code> (real-time slider
+            streaming) and an HTTP REST API on port <code>80</code>.
+          </p>
+          <pre><code>// WebSocket (ws://&lt;esp32-ip&gt;:81) &amp; HTTP POST /api/joints
+{
+  "type": "joints",
+  "seq": 42,
+  "joints": {
+    "base": 90,
+    "shoulder": 120,
+    "elbow": 135,
+    "wrist": 115,
+    "gripper": 85
+  }
+}
+
+// Emergency Stop: WebSocket or POST /api/stop
+{ "type": "stop", "seq": 43 }
+
+// Resume Control: WebSocket or POST /api/resume
+{ "type": "resume", "seq": 44 }
+
+// Sync Safe Limits: WebSocket or POST /api/limits
+{
+  "type": "limits",
+  "seq": 45,
+  "limits": {
+    "base": { "min": 15, "max": 165 },
+    "shoulder": { "min": 30, "max": 150 },
+    "elbow": { "min": 25, "max": 155 },
+    "wrist": { "min": 20, "max": 160 },
+    "gripper": { "min": 20, "max": 95 }
+  }
+}</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

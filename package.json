@@ -1,0 +1,20 @@
+{
+  "name": "esp32-robotic-arm-controller",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Responsive 3D web controller for a 5-joint ESP32 Wi-Fi robotic arm",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8",
+    "vite": "^6.0.3"
+  }
+}
