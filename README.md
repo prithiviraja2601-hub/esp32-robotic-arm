@@ -183,3 +183,5 @@ npm run build # Build static bundle into dist/
 1. Install ESP32 board support (`esp32` by Espressif Systems).
 2. Install libraries from Library Manager: **ESP32Servo**, **WebSockets** (by Markus Sattler / links2004), and **ArduinoJson** (v7).
 3. Open `firmware/esp32_robot_arm/esp32_robot_arm.ino`, set `WIFI_SSID` and `WIFI_PASSWORD`, select your ESP32 Dev Module, and upload.
+#   e s p 3 2 - r o b o t i c - a r m  
+ 
