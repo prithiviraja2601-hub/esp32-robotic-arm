@@ -9,7 +9,7 @@ export const JOINT_DEFINITIONS = [
     defaultMin: 15,
     defaultMax: 165,
     defaultAngle: 90,
-    color: '#38bdf8',
+    color: '#22d3ee',
     description: 'Rotates the entire arm waist left/right around the vertical axis.',
   },
   {
@@ -22,7 +22,7 @@ export const JOINT_DEFINITIONS = [
     defaultMin: 30,
     defaultMax: 150,
     defaultAngle: 90,
-    color: '#22d3ee',
+    color: '#60a5fa',
     description: 'Tilts the primary lower arm boom forward and backward.',
   },
   {
@@ -35,7 +35,7 @@ export const JOINT_DEFINITIONS = [
     defaultMin: 25,
     defaultMax: 155,
     defaultAngle: 90,
-    color: '#34d399',
+    color: '#d946ef',
     description: 'Pivots the forearm link relative to the shoulder boom.',
   },
   {
@@ -48,7 +48,7 @@ export const JOINT_DEFINITIONS = [
     defaultMin: 20,
     defaultMax: 160,
     defaultAngle: 90,
-    color: '#fbbf24',
+    color: '#ff2e7e',
     description: 'Angles the end-effector wrist pitch up and down.',
   },
   {
@@ -61,7 +61,7 @@ export const JOINT_DEFINITIONS = [
     defaultMin: 20,
     defaultMax: 95,
     defaultAngle: 45,
-    color: '#f472b6',
+    color: '#f9a8d4',
     description: 'Controls jaw aperture (low angle = closed, high angle = open).',
   },
 ];
