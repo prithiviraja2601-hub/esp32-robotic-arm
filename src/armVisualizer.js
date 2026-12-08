@@ -6,12 +6,13 @@ const DEG2RAD = Math.PI / 180;
 
 // Link lengths in scene units (1 unit ≈ 10 cm for clean proportions)
 const LINK_DIMS = {
-  baseHeight: 0.42,
-  turretHeight: 0.34,
-  upperArmLength: 1.55,
-  forearmLength: 1.32,
-  wristLength: 0.48,
-  gripperLength: 0.42,
+  baseHeight: 0.56,
+  turretHeight: 0.14,
+  shoulderOffsetY: 0.36,
+  upperArmLength: 1.46,
+  forearmLength: 1.26,
+  wristLength: 0.24,
+  gripperLength: 0.68,
 };
 
 export const CAMERA_PRESETS = {
@@ -179,71 +180,162 @@ export class RoboticArmVisualizer {
     return map;
   }
 
-  _createServoHub(colorHex, radius = 0.22, width = 0.36) {
+  _createPrintedArmLink(length, rBottom, rTop, depth, { blueMat, pocketMat, screwMat, accentColor }) {
     const group = new THREE.Group();
 
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.42,
-      metalness: 0.72,
-    });
-    const accentMat = new THREE.MeshStandardMaterial({
-      color: colorHex,
-      emissive: colorHex,
-      emissiveIntensity: 0.28,
-      roughness: 0.3,
-      metalness: 0.5,
-    });
+    // Tapered rounded stadium silhouette in XY (exact tangent arc angles, CCW)
+    const shape = new THREE.Shape();
+    const dx = rBottom - rTop;
+    const dist = Math.max(Math.abs(dx) + 0.001, Math.hypot(dx, length));
+    const tangentOffset = Math.asin(Math.max(-0.95, Math.min(0.95, dx / dist)));
 
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 24), bodyMat);
-    drum.rotation.x = Math.PI / 2;
-    drum.castShadow = true;
-    group.add(drum);
+    shape.absarc(0, 0, rBottom, Math.PI - tangentOffset, Math.PI * 2 + tangentOffset, false);
+    shape.absarc(0, length, rTop, tangentOffset, Math.PI - tangentOffset, false);
+    shape.closePath();
 
-    const capGeo = new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, width + 0.03, 20);
-    const cap = new THREE.Mesh(capGeo, accentMat);
-    cap.rotation.x = Math.PI / 2;
-    group.add(cap);
+    const bodyGeo = new THREE.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.022,
+      bevelSize: 0.018,
+      bevelSegments: 3,
+      curveSegments: 22,
+    });
+    bodyGeo.translate(0, 0, -depth / 2);
+
+    const body = new THREE.Mesh(bodyGeo, blueMat);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // Recessed servo pocket cutout on front/back faces at base hub
+    const pocketW = rBottom * 1.05;
+    const pocketH = rBottom * 1.15;
+    const pocketGeo = new THREE.BoxGeometry(pocketW, pocketH, 0.035);
+    const crossH = new THREE.BoxGeometry(pocketW * 0.42, 0.018, 0.042);
+    const crossV = new THREE.BoxGeometry(0.018, pocketW * 0.42, 0.042);
+
+    for (const side of [-1, 1]) {
+      const pocket = new THREE.Mesh(pocketGeo, pocketMat);
+      pocket.position.set(0, rBottom * 0.12, side * (depth / 2 + 0.008));
+      group.add(pocket);
+
+      const hBar = new THREE.Mesh(crossH, screwMat);
+      hBar.position.set(0, 0, side * (depth / 2 + 0.01));
+      group.add(hBar);
+
+      const vBar = new THREE.Mesh(crossV, screwMat);
+      vBar.position.set(0, 0, side * (depth / 2 + 0.01));
+      group.add(vBar);
+    }
+
+    // Subtle colored joint ring around hub so HUD joint colors stay matched
+    const ringGeo = new THREE.TorusGeometry(rBottom * 0.72, 0.014, 10, 28);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: accentColor,
+      emissive: accentColor,
+      emissiveIntensity: 0.25,
+      roughness: 0.35,
+    });
+    for (const side of [-1, 1]) {
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set(0, 0, side * (depth / 2 + 0.022));
+      group.add(ring);
+    }
 
     return group;
   }
 
-  _createTwinLink(length, width = 0.22, depth = 0.28, color = '#94a3b8') {
+  _createGearMesh(radius, thickness, teeth, mat, screwMat) {
     const group = new THREE.Group();
+    const shape = new THREE.Shape();
+    const outerR = radius;
+    const innerR = radius * 0.82;
+    const step = (Math.PI * 2) / teeth;
 
-    const metalMat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.32,
-      metalness: 0.78,
+    for (let i = 0; i < teeth; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.28;
+      const a2 = a0 + step * 0.55;
+      const a3 = a0 + step * 0.82;
+      if (i === 0) {
+        shape.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      } else {
+        shape.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      }
+      shape.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      shape.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      shape.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: false,
     });
-    const darkMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.55,
-      metalness: 0.55,
-    });
+    geo.translate(0, 0, -thickness / 2);
 
-    // Side structural plates
-    const plateGeo = new THREE.BoxGeometry(width, length, 0.045);
-    const leftPlate = new THREE.Mesh(plateGeo, metalMat);
-    leftPlate.position.set(0, length / 2, depth / 2 - 0.025);
-    leftPlate.castShadow = true;
-    leftPlate.receiveShadow = true;
-    group.add(leftPlate);
+    const gear = new THREE.Mesh(geo, mat);
+    gear.castShadow = true;
+    group.add(gear);
 
-    const rightPlate = new THREE.Mesh(plateGeo, metalMat);
-    rightPlate.position.set(0, length / 2, -depth / 2 + 0.025);
-    rightPlate.castShadow = true;
-    rightPlate.receiveShadow = true;
-    group.add(rightPlate);
-
-    // Center spine rib
-    const spineGeo = new THREE.BoxGeometry(width * 0.55, length * 0.84, depth * 0.55);
-    const spine = new THREE.Mesh(spineGeo, darkMat);
-    spine.position.set(0, length / 2, 0);
-    spine.castShadow = true;
-    group.add(spine);
+    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, thickness + 0.025, 12), screwMat);
+    screw.rotation.x = Math.PI / 2;
+    group.add(screw);
 
     return group;
+  }
+
+  _createCurvedFinger(sideSign, tipMat, linkMat, screwMat) {
+    const fingerGroup = new THREE.Group();
+
+    // White upper linkage bar
+    const barGeo = new THREE.BoxGeometry(0.055, 0.24, 0.055);
+    const bar = new THREE.Mesh(barGeo, linkMat);
+    bar.position.set(0, 0.11, 0);
+    bar.castShadow = true;
+    fingerGroup.add(bar);
+
+    // Curved deep-blue 3D-printed pincer tip (CCW profile; mirrored via Y rotation for left side)
+    const tipShape = new THREE.Shape();
+    tipShape.moveTo(-0.028, 0);
+    tipShape.lineTo(0.028, 0);
+    tipShape.quadraticCurveTo(0.04, 0.16, -0.026, 0.34);
+    tipShape.lineTo(-0.056, 0.32);
+    tipShape.quadraticCurveTo(-0.002, 0.16, -0.028, 0);
+    tipShape.closePath();
+
+    const tipGeo = new THREE.ExtrudeGeometry(tipShape, {
+      depth: 0.065,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+      curveSegments: 14,
+    });
+    tipGeo.translate(0, 0, -0.0325);
+
+    const tip = new THREE.Mesh(tipGeo, tipMat);
+    tip.position.set(0, 0.21, 0);
+    if (sideSign < 0) {
+      tip.rotation.y = Math.PI;
+    }
+    tip.castShadow = true;
+    fingerGroup.add(tip);
+
+    // Secondary parallel linkage bar along back face of finger
+    const backBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.03), linkMat);
+    backBar.position.set(-0.025 * sideSign, 0.11, -0.06);
+    backBar.castShadow = true;
+    fingerGroup.add(backBar);
+
+    // Metallic pivot screw at finger joint
+    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.08, 12), screwMat);
+    screw.rotation.x = Math.PI / 2;
+    screw.position.set(0, 0.22, 0);
+    fingerGroup.add(screw);
+
+    return fingerGroup;
   }
 
   _buildRoboticArm() {
@@ -251,154 +343,203 @@ export class RoboticArmVisualizer {
     this.armRoot = new THREE.Group();
     this.scene.add(this.armRoot);
 
-    const chassisMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.5,
-      metalness: 0.65,
+    const whitePrintMat = new THREE.MeshStandardMaterial({
+      color: '#f3f5f8',
+      roughness: 0.52,
+      metalness: 0.06,
     });
-    const darkAluminumMat = new THREE.MeshStandardMaterial({
-      color: '#475569',
-      roughness: 0.38,
-      metalness: 0.75,
+    const flangeMat = new THREE.MeshStandardMaterial({
+      color: '#e8ecf2',
+      roughness: 0.56,
+      metalness: 0.06,
+    });
+    const bluePrintMat = new THREE.MeshStandardMaterial({
+      color: '#1664ff',
+      roughness: 0.4,
+      metalness: 0.08,
+    });
+    const bluePocketMat = new THREE.MeshStandardMaterial({
+      color: '#0a369d',
+      roughness: 0.65,
+      metalness: 0.05,
+    });
+    const gripperTipMat = new THREE.MeshStandardMaterial({
+      color: '#2418db',
+      roughness: 0.36,
+      metalness: 0.12,
+    });
+    const screwMat = new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      roughness: 0.25,
+      metalness: 0.88,
+    });
+    const holeMat = new THREE.MeshStandardMaterial({
+      color: '#94a3b8',
+      roughness: 0.7,
     });
 
-    // 0. Fixed Base Pedestal
-    const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.78, LINK_DIMS.baseHeight, 32),
-      chassisMat
+    // 0. Fixed White 3D-Printed Base Pedestal with Mounting Flange
+    const flange = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.76, 0.78, 0.055, 36),
+      flangeMat
     );
-    pedestal.position.y = LINK_DIMS.baseHeight / 2;
+    flange.position.y = 0.0275;
+    flange.castShadow = true;
+    flange.receiveShadow = true;
+    this.armRoot.add(flange);
+
+    for (let i = 0; i < 4; i++) {
+      const angle = (i * Math.PI) / 2 + Math.PI / 4;
+      const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.06, 12), holeMat);
+      hole.position.set(Math.cos(angle) * 0.67, 0.028, Math.sin(angle) * 0.67);
+      this.armRoot.add(hole);
+    }
+
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.56, 0.57, LINK_DIMS.baseHeight - 0.05, 36),
+      whitePrintMat
+    );
+    pedestal.position.y = 0.05 + (LINK_DIMS.baseHeight - 0.05) / 2;
     pedestal.castShadow = true;
     pedestal.receiveShadow = true;
     this.armRoot.add(pedestal);
 
-    // Glowing base ring (J1 indicator)
+    // Subtle glowing base indicator ring (J1)
     const baseRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.69, 0.024, 12, 36),
+      new THREE.TorusGeometry(0.575, 0.016, 10, 36),
+      new THREE.MeshStandardMaterial({
+        color: colors.base,
+        emissive: colors.base,
+        emissiveIntensity: 0.3,
+      })
+    );
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = LINK_DIMS.baseHeight - 0.01;
+    this.armRoot.add(baseRing);
+
+    // 1. Base Joint Pivot (J1: Blue Rotating Turret Cap & Shoulder Saddle)
+    this.basePivot = new THREE.Group();
+    this.basePivot.position.y = LINK_DIMS.baseHeight;
+    this.armRoot.add(this.basePivot);
+
+    const turretCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.58, 0.59, LINK_DIMS.turretHeight, 36),
+      bluePrintMat
+    );
+    turretCap.position.y = LINK_DIMS.turretHeight / 2;
+    turretCap.castShadow = true;
+    turretCap.receiveShadow = true;
+    this.basePivot.add(turretCap);
+
+    // Front yaw indicator notch on turret rim
+    const pointer = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.16, 12),
       new THREE.MeshStandardMaterial({
         color: colors.base,
         emissive: colors.base,
         emissiveIntensity: 0.35,
       })
     );
-    baseRing.rotation.x = Math.PI / 2;
-    baseRing.position.y = LINK_DIMS.baseHeight - 0.03;
-    this.armRoot.add(baseRing);
-
-    // 1. Base Joint Pivot (J1: Yaw around Y)
-    this.basePivot = new THREE.Group();
-    this.basePivot.position.y = LINK_DIMS.baseHeight;
-    this.armRoot.add(this.basePivot);
-
-    const turret = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.54, LINK_DIMS.turretHeight, 28),
-      darkAluminumMat
-    );
-    turret.position.y = LINK_DIMS.turretHeight / 2;
-    turret.castShadow = true;
-    this.basePivot.add(turret);
-
-    // Front pointer arrow on turret so yaw orientation is crisp
-    const pointer = new THREE.Mesh(
-      new THREE.ConeGeometry(0.08, 0.22, 12),
-      new THREE.MeshStandardMaterial({
-        color: colors.base,
-        emissive: colors.base,
-        emissiveIntensity: 0.4,
-      })
-    );
     pointer.rotation.z = -Math.PI / 2;
-    pointer.position.set(0.56, 0.08, 0);
+    pointer.position.set(0.62, 0.07, 0);
     this.basePivot.add(pointer);
 
-    // Shoulder mounting clevis
-    const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.44), chassisMat);
-    clevis.position.y = LINK_DIMS.turretHeight + 0.08;
-    clevis.castShadow = true;
-    this.basePivot.add(clevis);
+    // Molded blue shoulder mounting housing rising from turret cap
+    const saddle = this._createPrintedArmLink(LINK_DIMS.shoulderOffsetY - 0.08, 0.3, 0.25, 0.38, {
+      blueMat: bluePrintMat,
+      pocketMat: bluePocketMat,
+      screwMat,
+      accentColor: colors.base,
+    });
+    saddle.position.y = LINK_DIMS.turretHeight + 0.04;
+    this.basePivot.add(saddle);
 
     // 2. Shoulder Joint Pivot (J2: Pitch around Z)
     this.shoulderPivot = new THREE.Group();
-    this.shoulderPivot.position.y = LINK_DIMS.turretHeight + 0.14;
+    this.shoulderPivot.position.y = LINK_DIMS.turretHeight + LINK_DIMS.shoulderOffsetY;
     this.basePivot.add(this.shoulderPivot);
 
-    this.shoulderPivot.add(this._createServoHub(colors.shoulder, 0.23, 0.48));
-    this.shoulderPivot.add(this._createTwinLink(LINK_DIMS.upperArmLength, 0.24, 0.34, '#cbd5e1'));
+    this.shoulderPivot.add(
+      this._createPrintedArmLink(LINK_DIMS.upperArmLength, 0.25, 0.21, 0.32, {
+        blueMat: bluePrintMat,
+        pocketMat: bluePocketMat,
+        screwMat,
+        accentColor: colors.shoulder,
+      })
+    );
 
     // 3. Elbow Joint Pivot (J3: Pitch around Z)
     this.elbowPivot = new THREE.Group();
     this.elbowPivot.position.y = LINK_DIMS.upperArmLength;
     this.shoulderPivot.add(this.elbowPivot);
 
-    this.elbowPivot.add(this._createServoHub(colors.elbow, 0.19, 0.4));
-    this.elbowPivot.add(this._createTwinLink(LINK_DIMS.forearmLength, 0.19, 0.26, '#94a3b8'));
+    this.elbowPivot.add(
+      this._createPrintedArmLink(LINK_DIMS.forearmLength, 0.22, 0.18, 0.28, {
+        blueMat: bluePrintMat,
+        pocketMat: bluePocketMat,
+        screwMat,
+        accentColor: colors.elbow,
+      })
+    );
 
     // 4. Wrist Joint Pivot (J4: Pitch around Z)
     this.wristPivot = new THREE.Group();
     this.wristPivot.position.y = LINK_DIMS.forearmLength;
     this.elbowPivot.add(this.wristPivot);
 
-    this.wristPivot.add(this._createServoHub(colors.wrist, 0.15, 0.32));
-    this.wristPivot.add(this._createTwinLink(LINK_DIMS.wristLength, 0.14, 0.2, '#64748b'));
+    this.wristPivot.add(
+      this._createPrintedArmLink(LINK_DIMS.wristLength, 0.18, 0.15, 0.24, {
+        blueMat: bluePrintMat,
+        pocketMat: bluePocketMat,
+        screwMat,
+        accentColor: colors.wrist,
+      })
+    );
 
-    // 5. Gripper Assembly (J5: Dual symmetric actuated jaws)
+    // 5. White & Royal-Blue Geared Parallel Gripper (J5)
     this.gripperMount = new THREE.Group();
-    this.gripperMount.position.y = LINK_DIMS.wristLength;
+    this.gripperMount.position.y = LINK_DIMS.wristLength + 0.02;
     this.wristPivot.add(this.gripperMount);
 
-    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.38), chassisMat);
-    flange.castShadow = true;
-    this.gripperMount.add(flange);
+    // White 3D-printed gripper palm housing
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.16), whitePrintMat);
+    palm.position.y = 0.08;
+    palm.castShadow = true;
+    this.gripperMount.add(palm);
 
-    const gripperHub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.08, 0.12, 16),
+    // Accent ring at gripper base
+    const gripRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.095, 0.013, 10, 24),
       new THREE.MeshStandardMaterial({
         color: colors.gripper,
         emissive: colors.gripper,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.25,
       })
     );
-    gripperHub.rotation.z = Math.PI / 2;
-    gripperHub.position.y = 0.05;
-    this.gripperMount.add(gripperHub);
+    gripRing.position.set(0, 0.06, 0.085);
+    this.gripperMount.add(gripRing);
 
+    // Left & right meshed spur gears + parallel curved pincers (opening along X)
     this.leftJawPivot = new THREE.Group();
-    this.rightJawPivot = new THREE.Group();
+    this.leftJawPivot.position.set(-0.085, 0.16, 0);
     this.gripperMount.add(this.leftJawPivot);
+
+    this.rightJawPivot = new THREE.Group();
+    this.rightJawPivot.position.set(0.085, 0.16, 0);
     this.gripperMount.add(this.rightJawPivot);
 
-    const jawMat = new THREE.MeshStandardMaterial({
-      color: '#e2e8f0',
-      roughness: 0.28,
-      metalness: 0.82,
-    });
-    const padMat = new THREE.MeshStandardMaterial({
-      color: colors.gripper,
-      roughness: 0.65,
-      metalness: 0.1,
-    });
+    this.leftGearMesh = this._createGearMesh(0.085, 0.07, 14, whitePrintMat, screwMat);
+    this.leftJawPivot.add(this.leftGearMesh);
+    this.leftJawPivot.add(this._createCurvedFinger(-1, gripperTipMat, whitePrintMat, screwMat));
 
-    const buildJaw = (sideSign) => {
-      const jaw = new THREE.Group();
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.32, 0.045), jawMat);
-      arm.position.set(0, 0.18, 0);
-      arm.castShadow = true;
-      jaw.add(arm);
-
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.14, 0.035), padMat);
-      tip.position.set(0, 0.36, -sideSign * 0.025);
-      tip.rotation.x = -sideSign * 0.32;
-      tip.castShadow = true;
-      jaw.add(tip);
-      return jaw;
-    };
-
-    this.leftJawPivot.add(buildJaw(1));
-    this.rightJawPivot.add(buildJaw(-1));
+    this.rightGearMesh = this._createGearMesh(0.085, 0.07, 14, whitePrintMat, screwMat);
+    this.rightGearMesh.rotation.z = Math.PI / 14; // Interleave gear teeth
+    this.rightJawPivot.add(this.rightGearMesh);
+    this.rightJawPivot.add(this._createCurvedFinger(1, gripperTipMat, whitePrintMat, screwMat));
 
     // End-effector marker for live FK coordinate readout
     this.tipMarker = new THREE.Object3D();
-    this.tipMarker.position.set(0, 0.38, 0);
+    this.tipMarker.position.set(0, 0.66, 0);
     this.gripperMount.add(this.tipMarker);
   }
 
@@ -431,16 +572,12 @@ export class RoboticArmVisualizer {
     this.elbowPivot.rotation.z = -(angles.elbow - 90) * DEG2RAD;
     this.wristPivot.rotation.z = -(angles.wrist - 90) * DEG2RAD;
 
-    // Gripper: map 0..180 (safe 20..95) to symmetric jaw aperture
+    // Gripper: map 0..180 (safe 20..95) to symmetric geared jaw aperture in XY plane
     const openRatio = Math.max(0, Math.min(1.5, (angles.gripper - 15) / 80));
-    const offsetZ = 0.045 + openRatio * 0.125;
-    const splayX = openRatio * 0.24;
+    const splayZ = openRatio * 0.42;
 
-    this.leftJawPivot.position.set(0, 0.04, offsetZ);
-    this.leftJawPivot.rotation.x = splayX;
-
-    this.rightJawPivot.position.set(0, 0.04, -offsetZ);
-    this.rightJawPivot.rotation.x = -splayX;
+    this.leftJawPivot.rotation.z = splayZ;
+    this.rightJawPivot.rotation.z = -splayZ;
 
     this.armRoot.updateMatrixWorld(true);
     this.tipMarker.getWorldPosition(this.tipWorldPos);
