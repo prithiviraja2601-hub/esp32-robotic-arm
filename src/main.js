@@ -86,11 +86,11 @@ function appendFeedback({ timestamp = new Date(), level = 'info', message }) {
   els.lastFeedbackLine.textContent = message;
   els.lastFeedbackLine.style.color =
     level === 'error'
-      ? '#fca5a5'
+      ? '#b91c1c'
       : level === 'warn'
-        ? '#fcd34d'
+        ? '#b45309'
         : level === 'success'
-          ? '#6ee7b7'
+          ? '#047857'
           : 'var(--text-muted)';
 
   const li = document.createElement('li');

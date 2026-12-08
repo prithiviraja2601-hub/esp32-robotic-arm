@@ -67,7 +67,7 @@ export class RoboticArmVisualizer {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2('#1c0342', 0.042);
+    this.scene.fog = new THREE.FogExp2('#f8fafc', 0.025);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60);
     this.camera.position.set(...CAMERA_PRESETS.iso.pos);
@@ -102,10 +102,10 @@ export class RoboticArmVisualizer {
   }
 
   _addLights() {
-    const hemi = new THREE.HemisphereLight('#f5d0fe', '#1c0342', 0.9);
+    const hemi = new THREE.HemisphereLight('#ffffff', '#e2e8f0', 1.15);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.85);
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.65);
     keyLight.position.set(4.5, 7.5, 4.0);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -118,39 +118,39 @@ export class RoboticArmVisualizer {
     keyLight.shadow.bias = -0.0005;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#ff2e7e', 0.95);
+    const rimLight = new THREE.DirectionalLight('#fb7185', 0.45);
     rimLight.position.set(-4.5, 3.0, -3.5);
     this.scene.add(rimLight);
 
-    const cyanFill = new THREE.DirectionalLight('#22d3ee', 0.65);
-    cyanFill.position.set(3.0, 2.0, -4.0);
-    this.scene.add(cyanFill);
+    const mintFill = new THREE.DirectionalLight('#4adebc', 0.45);
+    mintFill.position.set(3.0, 2.0, -4.0);
+    this.scene.add(mintFill);
   }
 
   _addEnvironment() {
     // Worktable floor
     const floorGeo = new THREE.CylinderGeometry(5.5, 5.5, 0.06, 48);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: '#21064a',
-      roughness: 0.78,
-      metalness: 0.22,
+      color: '#f8fafc',
+      roughness: 0.85,
+      metalness: 0.06,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.position.y = -0.03;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(10, 20, '#7e22ce', '#3b0764');
+    const grid = new THREE.GridHelper(10, 20, '#cbd5e1', '#e2e8f0');
     grid.position.y = 0.002;
     this.scene.add(grid);
 
     // Protractor ring around base pedestal showing forward (+X = 90 deg)
     const ringGeo = new THREE.RingGeometry(0.92, 0.98, 48);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: '#ff2e7e',
+      color: '#111827',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.28,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
@@ -158,7 +158,7 @@ export class RoboticArmVisualizer {
     this.scene.add(ring);
 
     // Tick marks every 15 degrees from 0 to 180 on the worktable
-    const tickMat = new THREE.MeshBasicMaterial({ color: '#a855f7' });
+    const tickMat = new THREE.MeshBasicMaterial({ color: '#94a3b8' });
     for (let deg = 0; deg <= 180; deg += 15) {
       const isMajor = deg % 45 === 0;
       const tickGeo = new THREE.BoxGeometry(isMajor ? 0.14 : 0.07, 0.006, isMajor ? 0.024 : 0.014);
