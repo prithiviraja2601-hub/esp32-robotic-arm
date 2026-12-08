@@ -12,8 +12,12 @@ import {
 } from './armConfig.js';
 import { RoboticArmVisualizer } from './armVisualizer.js';
 import { CONNECTION_STATES, Esp32ArmClient } from './esp32Client.js';
+import { DualJoystickController } from './joystickController.js';
 
 const MAX_LOG_ENTRIES = 40;
+
+const savedControlMode = window.localStorage?.getItem(STORAGE_KEYS.controlMode);
+const savedJoystickSpeed = window.localStorage?.getItem(STORAGE_KEYS.joystickSpeed);
 
 const state = {
   limits: loadStoredLimits(window.localStorage),
@@ -21,8 +25,11 @@ const state = {
   stopped: false,
   connectionState: CONNECTION_STATES.DISCONNECTED,
   protocol: window.localStorage?.getItem(STORAGE_KEYS.protocol) || 'ws',
+  controlMode: savedControlMode === 'sliders' ? 'sliders' : 'joysticks',
 };
 state.angles = clampAnglesToLimits(state.angles, state.limits);
+const floatAngles = { ...state.angles };
+let hasPendingJoystickSend = false;
 
 // DOM elements
 const els = {
@@ -41,7 +48,9 @@ const els = {
   estopBanner: document.getElementById('estop-banner'),
   resumeBtn: document.getElementById('resume-btn'),
   canvasContainer: document.getElementById('arm-canvas-container'),
+  joysticksContainer: document.getElementById('joysticks-container'),
   slidersContainer: document.getElementById('sliders-container'),
+  modeSwitchBtns: document.querySelectorAll('[data-control-mode]'),
   limitsGrid: document.getElementById('limits-grid'),
   limitsError: document.getElementById('limits-error'),
   applyLimitsBtn: document.getElementById('apply-limits-btn'),
@@ -262,6 +271,13 @@ function syncAngleDisplays() {
       hudChip.textContent = `${joint.shortLabel} ${angle}°`;
     }
   }
+  joystickController?.syncAngles(state.angles, state.limits);
+}
+
+function syncFloatAngles() {
+  for (const joint of JOINT_DEFINITIONS) {
+    floatAngles[joint.id] = state.angles[joint.id];
+  }
 }
 
 function updateSingleJoint(jointId, rawValue, { immediateSend = false } = {}) {
@@ -272,9 +288,38 @@ function updateSingleJoint(jointId, rawValue, { immediateSend = false } = {}) {
   const limit = state.limits[jointId];
   const nextAngle = clampAngle(rawValue, limit);
   state.angles[jointId] = nextAngle;
+  floatAngles[jointId] = nextAngle;
   syncAngleDisplays();
   visualizer.setTargetAngles(state.angles);
   client.sendJoints(state.angles, state.limits, { immediate: immediateSend });
+}
+
+function applyJoystickDeltas(deltas) {
+  if (state.stopped) return;
+
+  let changed = false;
+  for (const joint of JOINT_DEFINITIONS) {
+    const id = joint.id;
+    const delta = deltas[id] || 0;
+    if (delta === 0) continue;
+
+    const limit = state.limits[id];
+    const nextFloat = Math.max(limit.min, Math.min(limit.max, floatAngles[id] + delta));
+    floatAngles[id] = nextFloat;
+
+    const nextInt = clampAngle(nextFloat, limit);
+    if (nextInt !== state.angles[id]) {
+      state.angles[id] = nextInt;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    hasPendingJoystickSend = true;
+    syncAngleDisplays();
+    visualizer.setTargetAngles(state.angles);
+    client.sendJoints(state.angles, state.limits, { immediate: false });
+  }
 }
 
 function applyPose(poseAngles) {
@@ -283,6 +328,7 @@ function applyPose(poseAngles) {
     return;
   }
   state.angles = clampAnglesToLimits(poseAngles, state.limits);
+  syncFloatAngles();
   syncAngleDisplays();
   visualizer.setTargetAngles(state.angles);
   client.sendJoints(state.angles, state.limits, { immediate: true });
@@ -347,12 +393,13 @@ function setStoppedState(stopped, { notifyDevice = true } = {}) {
     btn.disabled = state.stopped;
   }
 
+  joystickController.setDisabled(state.stopped);
   updateModeBadge();
 
   if (state.stopped) {
     appendFeedback({
       level: 'warn',
-      message: 'Emergency STOP activated — arm motion halted and sliders locked.',
+      message: 'Emergency STOP activated — arm motion halted and joint controls locked.',
     });
     if (notifyDevice) {
       client.sendStop();
@@ -452,6 +499,7 @@ els.applyLimitsBtn.addEventListener('click', () => {
   const clampedAngles = clampAnglesToLimits(state.angles, state.limits);
   const anglesChanged = JSON.stringify(clampedAngles) !== JSON.stringify(state.angles);
   state.angles = clampedAngles;
+  syncFloatAngles();
 
   syncAngleDisplays();
   syncLimitInputs();
@@ -471,6 +519,7 @@ els.resetLimitsBtn.addEventListener('click', () => {
   state.limits = getDefaultLimits();
   saveStoredLimits(window.localStorage, state.limits);
   state.angles = clampAnglesToLimits(state.angles, state.limits);
+  syncFloatAngles();
   syncAngleDisplays();
   syncLimitInputs();
   visualizer.setTargetAngles(state.angles);
@@ -490,7 +539,45 @@ els.clearLogBtn.addEventListener('click', () => {
 // Guide Modal
 function setGuideOpen(open) {
   els.guideModal.classList.toggle('hidden', !open);
+  joystickController.setActive(!open && state.controlMode === 'joysticks');
 }
+
+function setControlMode(mode) {
+  state.controlMode = mode === 'sliders' ? 'sliders' : 'joysticks';
+  window.localStorage?.setItem(STORAGE_KEYS.controlMode, state.controlMode);
+
+  const isJoysticks = state.controlMode === 'joysticks';
+  els.joysticksContainer.classList.toggle('hidden', !isJoysticks);
+  els.slidersContainer.classList.toggle('hidden', isJoysticks);
+
+  for (const btn of els.modeSwitchBtns) {
+    const active = btn.dataset.controlMode === state.controlMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  joystickController.setActive(isJoysticks && els.guideModal.classList.contains('hidden'));
+}
+
+for (const btn of els.modeSwitchBtns) {
+  btn.addEventListener('click', () => {
+    setControlMode(btn.dataset.controlMode);
+  });
+}
+
+const joystickController = new DualJoystickController(els.joysticksContainer, {
+  initialSpeed: savedJoystickSpeed || 'normal',
+  onDeltaStep: (deltas) => applyJoystickDeltas(deltas),
+  onIdleRelease: () => {
+    if (hasPendingJoystickSend && !state.stopped) {
+      hasPendingJoystickSend = false;
+      client.sendJoints(state.angles, state.limits, { immediate: true });
+    }
+  },
+  onSpeedChange: (speedKey) => {
+    window.localStorage?.setItem(STORAGE_KEYS.joystickSpeed, speedKey);
+  },
+});
 
 els.openGuideBtn.addEventListener('click', () => setGuideOpen(true));
 els.closeGuideBtn.addEventListener('click', () => setGuideOpen(false));
@@ -507,9 +594,10 @@ window.addEventListener('keydown', (e) => {
 renderSliders();
 renderLimitsEditor();
 syncAngleDisplays();
+setControlMode(state.controlMode);
 visualizer.setTargetAngles(state.angles);
 updateConnectionUI(CONNECTION_STATES.DISCONNECTED, state.protocol, '');
 appendFeedback({
   level: 'info',
-  message: 'Initialized in Demo Mode. Adjust sliders or connect to your ESP32 over Wi-Fi.',
+  message: 'Initialized in Demo Mode. Use joysticks, sliders, or connect to your ESP32 over Wi-Fi.',
 });

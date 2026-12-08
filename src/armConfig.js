@@ -91,6 +91,8 @@ export const STORAGE_KEYS = {
   limits: 'esp32_arm_safe_limits_v1',
   address: 'esp32_arm_address_v1',
   protocol: 'esp32_arm_protocol_v1',
+  controlMode: 'esp32_arm_control_mode_v1',
+  joystickSpeed: 'esp32_arm_joystick_speed_v1',
 };
 
 export function getDefaultLimits() {

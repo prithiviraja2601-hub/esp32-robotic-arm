@@ -67,7 +67,7 @@
 
       <div id="estop-banner" class="estop-banner hidden" role="alert">
         <div>
-          <strong>EMERGENCY STOP ACTIVE</strong> — Slider output and arm motion are locked.
+          <strong>EMERGENCY STOP ACTIVE</strong> — Joint control output and arm motion are locked.
           Verify workspace clearance before resuming.
         </div>
         <button type="button" id="resume-btn" class="btn btn-warning">Resume Control</button>
@@ -107,15 +107,26 @@
                 <h2>Joint Controls</h2>
                 <p class="panel-sub">Real-time 5-axis target angles</p>
               </div>
-              <div class="preset-group" role="group" aria-label="Preset poses">
-                <button type="button" class="btn-chip" data-pose="home">Home</button>
-                <button type="button" class="btn-chip" data-pose="reach">Pick Ready</button>
-                <button type="button" class="btn-chip" data-pose="inspect">Inspect</button>
-                <button type="button" class="btn-chip" data-pose="park">Park</button>
+              <div class="control-header-actions">
+                <div class="mode-switch" role="group" aria-label="Control mode">
+                  <button type="button" class="mode-switch-btn active" data-control-mode="joysticks" aria-pressed="true">
+                    Joysticks
+                  </button>
+                  <button type="button" class="mode-switch-btn" data-control-mode="sliders" aria-pressed="false">
+                    Sliders
+                  </button>
+                </div>
+                <div class="preset-group" role="group" aria-label="Preset poses">
+                  <button type="button" class="btn-chip" data-pose="home">Home</button>
+                  <button type="button" class="btn-chip" data-pose="reach">Pick Ready</button>
+                  <button type="button" class="btn-chip" data-pose="inspect">Inspect</button>
+                  <button type="button" class="btn-chip" data-pose="park">Park</button>
+                </div>
               </div>
             </div>
 
-            <div id="sliders-container" class="sliders-list"></div>
+            <div id="joysticks-container" class="joysticks-panel"></div>
+            <div id="sliders-container" class="sliders-list hidden"></div>
           </section>
 
           <!-- Configurable Safe Movement Limits -->
@@ -154,7 +165,7 @@
               <div>
                 <h2>Command Feedback</h2>
                 <p id="last-feedback-line" class="panel-sub feedback-latest">
-                  Ready in Demo Mode. Move sliders to preview 3D kinematics.
+                  Ready in Demo Mode. Use joysticks or sliders to preview 3D kinematics.
                 </p>
               </div>
               <button type="button" id="clear-log-btn" class="btn-chip">Clear</button>

@@ -958,4 +958,377 @@ pre code {
   .limit-row > strong {
     grid-column: 1 / -1;
   }
+
+  .joysticks-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Control Mode Switch & Joysticks */
+.control-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mode-switch {
+  display: inline-flex;
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mode-switch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mode-switch-btn:hover {
+  color: var(--text);
+}
+
+.mode-switch-btn.active {
+  background: var(--primary);
+  color: #041322;
+}
+
+.joysticks-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.joysticks-panel.joysticks-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.joystick-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speed-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.toolbar-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.gamepad-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #0b1220;
+  border: 1px solid var(--border);
+}
+
+.gamepad-badge.connected {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.joysticks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.joystick-card,
+.gripper-stick-card {
+  background: #0b1220;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.joystick-card-header,
+.gripper-stick-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.joystick-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.joystick-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.joy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.joy-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.joy-pill strong {
+  color: var(--text);
+}
+
+.joystick-pad-wrap {
+  display: grid;
+  place-items: center;
+  padding: 4px 0;
+}
+
+.joystick-pad {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #16223a 0%, #09101e 72%, #060a14 100%);
+  border: 2px solid #2a3b58;
+  box-shadow: inset 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.08);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.joystick-pad.active {
+  cursor: grabbing;
+  border-color: var(--primary);
+  box-shadow: inset 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 18px rgba(14, 165, 233, 0.25);
+}
+
+.joystick-ring-inner {
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  pointer-events: none;
+}
+
+.joystick-crosshair-x,
+.joystick-crosshair-y {
+  position: absolute;
+  background: rgba(148, 163, 184, 0.18);
+  pointer-events: none;
+}
+
+.joystick-crosshair-x {
+  left: 12px;
+  right: 12px;
+  top: 50%;
+  height: 1px;
+}
+
+.joystick-crosshair-y {
+  top: 12px;
+  bottom: 12px;
+  left: 50%;
+  width: 1px;
+}
+
+.axis-tag {
+  position: absolute;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+
+.axis-top {
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.axis-bottom {
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.axis-left {
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.axis-right {
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #475569 0%, #1e293b 55%, #0f172a 100%);
+  border: 2px solid #94a3b8;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.25);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: transform 0.08s ease-out;
+}
+
+.joystick-pad.active .joystick-knob {
+  transition: none;
+  border-color: var(--primary-hover);
+  box-shadow: 0 8px 18px rgba(14, 165, 233, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.35);
+}
+
+.knob-core {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--y-color, #22d3ee), var(--x-color, #38bdf8));
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+}
+
+.stick-mini-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mini-bar-row {
+  display: grid;
+  grid-template-columns: 56px 1fr 48px;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.mini-bounds {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  text-align: right;
+}
+
+.axis-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #172236;
+  overflow: hidden;
+}
+
+.axis-progress-fill {
+  height: 100%;
+  width: 50%;
+  border-radius: 999px;
+  transition: width 0.06s linear;
+}
+
+.gripper-rocker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gripper-hold-btn {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  touch-action: none;
+  user-select: none;
+}
+
+.gripper-track {
+  position: relative;
+  flex: 1;
+  height: 36px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0c1424 0%, #16223a 50%, #0c1424 100%);
+  border: 1px solid #2a3b58;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.gripper-track.active {
+  cursor: grabbing;
+  border-color: #f472b6;
+}
+
+.gripper-center-mark {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  transform: translateX(-50%);
+  background: rgba(148, 163, 184, 0.35);
+  pointer-events: none;
+}
+
+.gripper-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #f9a8d4 0%, #f472b6 60%, #be185d 100%);
+  border: 2px solid #0b1220;
+  box-shadow: 0 3px 10px rgba(244, 114, 182, 0.4);
+  pointer-events: none;
+  transition: transform 0.08s ease-out;
+}
+
+.gripper-track.active .gripper-knob {
+  transition: none;
+}
+
+.joystick-kbd-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
 }
